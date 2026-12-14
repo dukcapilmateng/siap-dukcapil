@@ -1,0 +1,156 @@
+<!DOCTYPE html>
+<html lang="id">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Dashboard Administrator - SIAP DUKCAPIL MATENG</title>
+  <link rel="stylesheet" href="assets/css/style.css" />
+  <link rel="stylesheet" href="assets/css/responsive.css" />
+</head>
+<body>
+  <div id="navbarContainer"></div>
+
+  <main class="container">
+    <div class="card">
+      <div class="card-title">Dashboard Administrator Sistem</div>
+      <p class="stat-label">Kelola jadwal & kuota pelayanan, pengumuman website, jenis layanan, serta pantau log audit.</p>
+      <div id="alertBox" class="alert" style="margin-top:12px;"></div>
+    </div>
+
+    <div class="grid-2">
+      <div class="card">
+        <div class="card-title">Tambah Jadwal & Kuota Pelayanan</div>
+        <form id="scheduleForm">
+          <div class="form-group">
+            <label for="schTanggal">Tanggal Pelayanan</label>
+            <input type="date" id="schTanggal" required />
+          </div>
+          <div class="form-group">
+            <label for="schSesi">Nama Sesi</label>
+            <input type="text" id="schSesi" required placeholder="Contoh: Sesi 1 (Pagi)" />
+          </div>
+          <div class="grid-2">
+            <div class="form-group">
+              <label for="schMulai">Jam Mulai</label>
+              <input type="time" id="schMulai" value="08:00" required />
+            </div>
+            <div class="form-group">
+              <label for="schSelesai">Jam Selesai</label>
+              <input type="time" id="schSelesai" value="12:00" required />
+            </div>
+          </div>
+          <div class="form-group">
+            <label for="schKuota">Kuota Sesi</label>
+            <input type="number" id="schKuota" min="1" value="25" required />
+          </div>
+          <button type="submit" class="btn btn-primary">Simpan Jadwal</button>
+        </form>
+      </div>
+
+      <div class="card">
+        <div class="card-title">Perbarui Pengumuman Beranda</div>
+        <form id="announcementForm">
+          <div class="form-group">
+            <label for="pengumumanText">Teks Pengumuman Aktif</label>
+            <textarea id="pengumumanText" rows="5" required placeholder="Tulis pengumuman resmi layanan Dukcapil..."></textarea>
+          </div>
+          <button type="submit" class="btn btn-primary">Publikasikan Pengumuman</button>
+        </form>
+      </div>
+    </div>
+
+    <div class="card">
+      <div class="card-title">Log Aktivitas Sistem Terbaru (AUDIT_LOGS)</div>
+      <div class="table-wrap">
+        <table>
+          <thead>
+            <tr>
+              <th>Waktu</th>
+              <th>User ID</th>
+              <th>Aktivitas</th>
+              <th>Keterangan</th>
+            </tr>
+          </thead>
+          <tbody id="auditLogsBody"></tbody>
+        </table>
+      </div>
+    </div>
+  </main>
+
+  <div id="footerContainer"></div>
+
+  <script src="assets/js/config.js"></script>
+  <script src="assets/js/api.js"></script>
+  <script src="assets/js/auth.js"></script>
+  <script src="assets/js/main.js"></script>
+  <script>
+    async function loadAdminData() {
+      UI.showLoader("Memuat data administrator...");
+      try {
+        const res = await ApiClient.post("adminGetLogsAndUsers", {}, Auth.getToken());
+        const logs = res.logs || [];
+        document.getElementById("auditLogsBody").innerHTML = logs.length
+          ? logs.map(l => `
+              <tr>
+                <td>${l.timestamp}</td>
+                <td>${l.user_id}</td>
+                <td><span class="badge badge-info">${l.aktivitas}</span></td>
+                <td>${l.keterangan}</td>
+              </tr>
+            `).join("")
+          : `<tr><td colspan="4">Belum ada log aktivitas.</td></tr>`;
+      } catch (err) {
+        UI.showAlert("alertBox", err.message, "error");
+      } finally {
+        UI.hideLoader();
+      }
+    }
+
+    document.addEventListener("DOMContentLoaded", () => {
+      if (!Auth.requireAuth(["ROLE_ADMIN"])) return;
+      loadAdminData();
+
+      document.getElementById("scheduleForm").addEventListener("submit", async (e) => {
+        e.preventDefault();
+        UI.hideAlert("alertBox");
+        UI.showLoader("Menyimpan jadwal...");
+        try {
+          const res = await ApiClient.post("adminManageSchedule", {
+            mode: "CREATE",
+            tanggal: document.getElementById("schTanggal").value,
+            sesi: document.getElementById("schSesi").value.trim(),
+            jam_mulai: document.getElementById("schMulai").value,
+            jam_selesai: document.getElementById("schSelesai").value,
+            kuota: Number(document.getElementById("schKuota").value)
+          }, Auth.getToken());
+          UI.showAlert("alertBox", res.message, "success");
+          e.target.reset();
+          await loadAdminData();
+        } catch (err) {
+          UI.showAlert("alertBox", err.message, "error");
+        } finally {
+          UI.hideLoader();
+        }
+      });
+
+      document.getElementById("announcementForm").addEventListener("submit", async (e) => {
+        e.preventDefault();
+        UI.hideAlert("alertBox");
+        UI.showLoader("Memperbarui pengumuman...");
+        try {
+          const res = await ApiClient.post("adminUpdateSetting", {
+            setting_key: "PENGUMUMAN_AKTIF",
+            setting_value: document.getElementById("pengumumanText").value.trim()
+          }, Auth.getToken());
+          UI.showAlert("alertBox", res.message, "success");
+          await loadAdminData();
+        } catch (err) {
+          UI.showAlert("alertBox", err.message, "error");
+        } finally {
+          UI.hideLoader();
+        }
+      });
+    });
+  </script>
+</body>
+</html>

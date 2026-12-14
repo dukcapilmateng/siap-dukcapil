@@ -1,0 +1,231 @@
+<!DOCTYPE html>
+<html lang="id">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Ajukan Pelayanan & Upload Dokumen - SIAP DUKCAPIL MATENG</title>
+  <link rel="stylesheet" href="assets/css/style.css" />
+  <link rel="stylesheet" href="assets/css/responsive.css" />
+</head>
+<body>
+  <div id="navbarContainer"></div>
+
+  <main class="container" style="max-width:780px;">
+    <div id="alertBox" class="alert"></div>
+
+    <div class="card" id="formCard">
+      <div class="card-title">Formulir Pendaftaran Pelayanan & Jadwal Kunjungan</div>
+      <p class="stat-label">Pilih jenis layanan, tentukan jadwal kedatangan, lalu unggah dokumen persyaratan.</p>
+
+      <form id="appForm" style="margin-top:16px;">
+        <div class="form-group">
+          <label for="serviceSelect">Jenis Layanan Dukcapil *</label>
+          <select id="serviceSelect" required>
+            <option value="">-- Memuat layanan --</option>
+          </select>
+        </div>
+
+        <div id="requirementsPreview" class="card" style="background:#f8fafc; box-shadow:none; display:none;">
+          <strong>Persyaratan Dokumen Layanan Ini:</strong>
+          <ul id="reqListUl" style="margin:8px 0 0 20px; font-size:13px;"></ul>
+        </div>
+
+        <div class="form-group">
+          <label for="alamat">Alamat Domisili / Keterangan Tambahan *</label>
+          <input type="text" id="alamat" required placeholder="Contoh: Desa Tobadak, Kec. Tobadak, Kab. Mamuju Tengah" />
+        </div>
+
+        <div class="form-group">
+          <label for="keterangan">Keterangan Permohonan</label>
+          <textarea id="keterangan" rows="2" placeholder="Catatan singkat pemohon (opsional)"></textarea>
+        </div>
+
+        <div class="form-group">
+          <label for="scheduleSelect">Tanggal & Sesi Kedatangan (Berdasarkan Kuota Tersedia) *</label>
+          <select id="scheduleSelect" required>
+            <option value="">-- Memuat jadwal tersedia --</option>
+          </select>
+        </div>
+
+        <button type="submit" class="btn btn-primary" style="width:100%;">Simpan Permohonan & Terbitkan Nomor Antrean</button>
+      </form>
+    </div>
+
+    <div class="card hidden" id="uploadCard">
+      <div class="card-title">Unggah Dokumen Persyaratan ke Penyimpanan Privat</div>
+      <p class="stat-label">
+        Nomor Registrasi: <strong id="activeRegNo">-</strong> • Nomor Antrean: <strong id="activeQueueNo">-</strong><br>
+        Format yang diizinkan: <strong>PDF, JPG, PNG</strong> (Maksimal 5 MB per file). Dokumen disimpan privat per nomor registrasi.
+      </p>
+
+      <form id="uploadForm" style="margin-top:14px;">
+        <input type="hidden" id="targetAppId" />
+        <div class="form-group">
+          <label for="docLabel">Nama / Jenis Dokumen *</label>
+          <input type="text" id="docLabel" required placeholder="Contoh: Scan Kartu Keluarga Asli" />
+        </div>
+        <div class="form-group">
+          <label for="docFile">Pilih File (PDF / JPG / PNG) *</label>
+          <input type="file" id="docFile" accept=".pdf,.jpg,.jpeg,.png" required />
+        </div>
+        <button type="submit" class="btn btn-primary">Unggah Dokumen</button>
+        <a href="dashboard-masyarakat.html" class="btn btn-outline" style="margin-left:8px;">Selesai & Kembali ke Dashboard</a>
+      </form>
+
+      <div id="uploadedList" style="margin-top:16px;"></div>
+    </div>
+  </main>
+
+  <div id="footerContainer"></div>
+
+  <script src="assets/js/config.js"></script>
+  <script src="assets/js/api.js"></script>
+  <script src="assets/js/auth.js"></script>
+  <script src="assets/js/main.js"></script>
+  <script>
+    let allServices = [];
+
+    function fileToBase64(file) {
+      return new Promise((resolve, reject) => {
+        const reader = new FileReader();
+        reader.onload = () => {
+          const base64 = reader.result.split(",")[1];
+          resolve(base64);
+        };
+        reader.onerror = reject;
+        reader.readAsDataURL(file);
+      });
+    }
+
+    document.addEventListener("DOMContentLoaded", async () => {
+      const user = Auth.requireAuth(["ROLE_USER", "ROLE_ADMIN"]);
+      if (!user) return;
+
+      const params = new URLSearchParams(window.location.search);
+      const existingAppId = params.get("app_id");
+      const preselectedSvc = params.get("service_id");
+
+      UI.showLoader("Memuat layanan & jadwal...");
+      try {
+        if (existingAppId) {
+          const detail = await ApiClient.post("getApplicationDetail", { application_id: existingAppId }, Auth.getToken());
+          document.getElementById("formCard").classList.add("hidden");
+          document.getElementById("uploadCard").classList.remove("hidden");
+          document.getElementById("targetAppId").value = detail.application.application_id;
+          document.getElementById("activeRegNo").textContent = detail.application.nomor_registrasi;
+          document.getElementById("activeQueueNo").textContent = (detail.queue && detail.queue.nomor_antrean) || "-";
+          return;
+        }
+
+        const [svcRes, schRes] = await Promise.all([
+          ApiClient.get("getServiceTypes"),
+          ApiClient.get("getAvailableSchedules")
+        ]);
+
+        allServices = svcRes.services || [];
+        const svcSelect = document.getElementById("serviceSelect");
+        svcSelect.innerHTML = `<option value="">-- Pilih Jenis Layanan --</option>` +
+          allServices.map(s => `<option value="${s.service_id}" ${preselectedSvc === s.service_id ? "selected" : ""}>${s.nama_layanan}</option>`).join("");
+
+        if (preselectedSvc) renderRequirements(preselectedSvc);
+
+        const schSelect = document.getElementById("scheduleSelect");
+        const schedules = (schRes.schedules || []).filter(sc => sc.sisa_kuota > 0);
+        schSelect.innerHTML = schedules.length
+          ? `<option value="">-- Pilih Tanggal & Sesi --</option>` +
+            schedules.map(sc => `<option value="${sc.schedule_id}">${sc.tanggal} • ${sc.sesi} (${sc.jam_mulai}-${sc.jam_selesai} WITA) — Sisa Kuota: ${sc.sisa_kuota}</option>`).join("")
+          : `<option value="">Tidak ada jadwal/kuota tersedia saat ini</option>`;
+      } catch (err) {
+        UI.showAlert("alertBox", err.message, "error");
+      } finally {
+        UI.hideLoader();
+      }
+    });
+
+    function renderRequirements(serviceId) {
+      const box = document.getElementById("requirementsPreview");
+      const ul = document.getElementById("reqListUl");
+      const svc = allServices.find(s => s.service_id === serviceId);
+      if (!svc || !svc.persyaratan || svc.persyaratan.length === 0) {
+        box.style.display = "none";
+        return;
+      }
+      ul.innerHTML = svc.persyaratan.map(r =>
+        `<li>${r.nama_persyaratan} (${r.wajib === "YA" ? "Wajib" : "Opsional"} • ${r.format_file} • Maks ${r.maksimal_ukuran} MB)</li>`
+      ).join("");
+      box.style.display = "block";
+    }
+
+    document.getElementById("serviceSelect").addEventListener("change", (e) => {
+      renderRequirements(e.target.value);
+    });
+
+    document.getElementById("appForm").addEventListener("submit", async (e) => {
+      e.preventDefault();
+      UI.hideAlert("alertBox");
+      UI.showLoader("Mengirim permohonan & menerbitkan nomor antrean...");
+
+      try {
+        const res = await ApiClient.post("createApplication", {
+          service_id: document.getElementById("serviceSelect").value,
+          schedule_id: document.getElementById("scheduleSelect").value,
+          alamat: document.getElementById("alamat").value.trim(),
+          keterangan: document.getElementById("keterangan").value.trim()
+        }, Auth.getToken());
+
+        UI.showAlert("alertBox", `${res.message} No. Registrasi: ${res.nomor_registrasi} | No. Antrean: ${res.nomor_antrean}`, "success");
+        document.getElementById("formCard").classList.add("hidden");
+        document.getElementById("uploadCard").classList.remove("hidden");
+        document.getElementById("targetAppId").value = res.application_id;
+        document.getElementById("activeRegNo").textContent = res.nomor_registrasi;
+        document.getElementById("activeQueueNo").textContent = res.nomor_antrean;
+      } catch (err) {
+        UI.showAlert("alertBox", err.message, "error");
+      } finally {
+        UI.hideLoader();
+      }
+    });
+
+    document.getElementById("uploadForm").addEventListener("submit", async (e) => {
+      e.preventDefault();
+      UI.hideAlert("alertBox");
+
+      const fileInput = document.getElementById("docFile");
+      const file = fileInput.files[0];
+      if (!file) return;
+
+      const allowedTypes = ["application/pdf", "image/jpeg", "image/jpg", "image/png"];
+      if (!allowedTypes.includes(file.type)) {
+        UI.showAlert("alertBox", "Format file harus PDF, JPG, atau PNG.", "error");
+        return;
+      }
+      if (file.size > 5 * 1024 * 1024) {
+        UI.showAlert("alertBox", "Ukuran file maksimal 5 MB.", "error");
+        return;
+      }
+
+      UI.showLoader("Mengunggah dokumen secara privat ke Google Drive...");
+      try {
+        const base64Data = await fileToBase64(file);
+        const res = await ApiClient.post("uploadDocument", {
+          application_id: document.getElementById("targetAppId").value,
+          nama_dokumen: document.getElementById("docLabel").value.trim(),
+          file_name: file.name,
+          mime_type: file.type,
+          base64_data: base64Data
+        }, Auth.getToken());
+
+        UI.showAlert("alertBox", res.message, "success");
+        document.getElementById("uploadedList").innerHTML +=
+          `<div class="badge badge-success" style="margin-right:6px; margin-bottom:6px;">✓ ${res.file_name}</div>`;
+        fileInput.value = "";
+        document.getElementById("docLabel").value = "";
+      } catch (err) {
+        UI.showAlert("alertBox", err.message, "error");
+      } finally {
+        UI.hideLoader();
+      }
+    });
+  </script>
+</body>
+</html>
