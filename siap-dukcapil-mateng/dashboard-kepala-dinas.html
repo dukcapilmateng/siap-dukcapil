@@ -1,1 +1,118 @@
+<!DOCTYPE html>
+<html lang="id">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Dashboard Kepala Dinas - SIAP DUKCAPIL MATENG</title>
+  <link rel="stylesheet" href="assets/css/style.css" />
+  <link rel="stylesheet" href="assets/css/responsive.css" />
+</head>
+<body>
+  <div id="navbarContainer"></div>
 
+  <main class="container">
+    <div class="card" style="display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:12px;">
+      <div>
+        <div class="card-title">Dashboard Pemantauan Kepala Dinas</div>
+        <p class="stat-label">Ringkasan permohonan, kinerja pelayanan, dan statistik per jenis layanan.</p>
+      </div>
+      <div style="display:flex; gap:8px; align-items:center;">
+        <input type="month" id="filterBulan" />
+        <button type="button" id="btnFilter" class="btn btn-primary btn-sm">Filter</button>
+        <button type="button" onclick="window.print()" class="btn btn-outline btn-sm">Cetak Laporan</button>
+      </div>
+    </div>
+
+    <div id="alertBox" class="alert"></div>
+
+    <div class="grid-4">
+      <div class="card">
+        <div class="stat-label">Total Permohonan Masuk</div>
+        <div class="stat-value" id="statMasuk">0</div>
+      </div>
+      <div class="card">
+        <div class="stat-label">Permohonan Selesai</div>
+        <div class="stat-value" id="statSelesai" style="color:var(--success);">0</div>
+      </div>
+      <div class="card">
+        <div class="stat-label">Dalam Proses</div>
+        <div class="stat-value" id="statProses" style="color:var(--warning);">0</div>
+      </div>
+      <div class="card">
+        <div class="stat-label">Perlu Perbaikan</div>
+        <div class="stat-value" id="statPerbaikan" style="color:var(--danger);">0</div>
+      </div>
+    </div>
+
+    <div class="grid-2">
+      <div class="card">
+        <div class="stat-label">Dilayani Hari Ini (Selesai Antrean)</div>
+        <div class="stat-value" id="statHariIni">0</div>
+      </div>
+      <div class="card">
+        <div class="stat-label">Tercatat Tidak Hadir</div>
+        <div class="stat-value" id="statAbsen">0</div>
+      </div>
+    </div>
+
+    <div class="card">
+      <div class="card-title">Statistik Permohonan Berdasarkan Jenis Layanan</div>
+      <div class="table-wrap">
+        <table>
+          <thead>
+            <tr>
+              <th>Jenis Layanan</th>
+              <th>Jumlah Permohonan</th>
+            </tr>
+          </thead>
+          <tbody id="perLayananBody"></tbody>
+        </table>
+      </div>
+    </div>
+  </main>
+
+  <div id="footerContainer"></div>
+
+  <script src="assets/js/config.js"></script>
+  <script src="assets/js/api.js"></script>
+  <script src="assets/js/auth.js"></script>
+  <script src="assets/js/main.js"></script>
+  <script>
+    async function loadKadisStats(bulan = "") {
+      UI.hideAlert("alertBox");
+      UI.showLoader("Memuat statistik pelayanan...");
+      try {
+        const res = await ApiClient.post("getDashboardData", { bulan: bulan }, Auth.getToken());
+        const s = res.stats || {};
+        document.getElementById("statMasuk").textContent = s.total_masuk || 0;
+        document.getElementById("statSelesai").textContent = s.selesai || 0;
+        document.getElementById("statProses").textContent = s.dalam_proses || 0;
+        document.getElementById("statPerbaikan").textContent = s.perlu_perbaikan || 0;
+        document.getElementById("statHariIni").textContent = s.dilayani_hari_ini || 0;
+        document.getElementById("statAbsen").textContent = s.tidak_hadir || 0;
+
+        const rows = res.per_layanan || [];
+        document.getElementById("perLayananBody").innerHTML = rows.map(r => `
+          <tr>
+            <td>${r.nama_layanan}</td>
+            <td><strong>${r.jumlah}</strong></td>
+          </tr>
+        `).join("");
+      } catch (err) {
+        UI.showAlert("alertBox", err.message, "error");
+      } finally {
+        UI.hideLoader();
+      }
+    }
+
+    document.addEventListener("DOMContentLoaded", () => {
+      if (!Auth.requireAuth(["ROLE_KADIS", "ROLE_ADMIN"])) return;
+      loadKadisStats("");
+
+      document.getElementById("btnFilter").addEventListener("click", () => {
+        loadKadisStats(document.getElementById("filterBulan").value);
+      });
+    });
+  </script>
+</body>
+</html>
