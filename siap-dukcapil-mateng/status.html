@@ -1,1 +1,144 @@
+<!DOCTYPE html>
+<html lang="id">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Cek Status Permohonan - SIAP DUKCAPIL MATENG</title>
+  <link rel="stylesheet" href="assets/css/style.css" />
+  <link rel="stylesheet" href="assets/css/responsive.css" />
+</head>
+<body>
+  <div id="navbarContainer"></div>
 
+  <main class="container">
+    <div class="card">
+      <div class="card-title">Lacak Status Permohonan & Riwayat Proses</div>
+      <p class="stat-label">Masukkan Nomor Registrasi (contoh: REG-20261213-0001) untuk memantau progres pelayanan.</p>
+      <div id="alertBox" class="alert" style="margin-top:12px;"></div>
+
+      <form id="checkStatusForm" style="display:flex; gap:10px; flex-wrap:wrap; margin-top:14px;">
+        <input type="text" id="nomorRegistrasi" required placeholder="Contoh: REG-20261213-0001" style="flex:1; min-width:220px;" />
+        <button type="submit" class="btn btn-primary">Cek Status</button>
+      </form>
+    </div>
+
+    <div id="resultCard" class="card hidden">
+      <div style="display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:10px;">
+        <div>
+          <div class="card-title" id="resRegNo">REG-...</div>
+          <div id="resService" class="stat-label">Jenis Layanan</div>
+        </div>
+        <div id="resStatusBadge"></div>
+      </div>
+
+      <hr style="margin:14px 0; border:none; border-top:1px solid var(--border);" />
+
+      <div class="grid-3">
+        <div>
+          <div class="stat-label">Pemohon</div>
+          <strong id="resNama">-</strong><br>
+          <small id="resNik">-</small>
+        </div>
+        <div>
+          <div class="stat-label">Jadwal Kedatangan</div>
+          <strong id="resJadwal">-</strong><br>
+          <small id="resSesi">-</small>
+        </div>
+        <div>
+          <div class="stat-label">Nomor Antrean Online</div>
+          <strong id="resAntrean" style="font-size:20px; color:var(--primary);">-</strong><br>
+          <small id="resAntreanStatus">-</small>
+        </div>
+      </div>
+
+      <div style="margin-top:14px; background:#f8fafc; padding:12px; border-radius:8px;">
+        <strong>Catatan Petugas:</strong> <span id="resCatatan">-</span>
+      </div>
+
+      <div style="margin-top:18px;">
+        <div class="card-title">Riwayat Perubahan Status</div>
+        <div class="table-wrap">
+          <table>
+            <thead>
+              <tr>
+                <th>Waktu</th>
+                <th>Status Sebelumnya</th>
+                <th>Status Baru</th>
+                <th>Catatan</th>
+              </tr>
+            </thead>
+            <tbody id="historyTableBody"></tbody>
+          </table>
+        </div>
+      </div>
+    </div>
+  </main>
+
+  <div id="footerContainer"></div>
+
+  <script src="assets/js/config.js"></script>
+  <script src="assets/js/api.js"></script>
+  <script src="assets/js/auth.js"></script>
+  <script src="assets/js/main.js"></script>
+  <script>
+    async function lookupStatus(regNo) {
+      UI.hideAlert("alertBox");
+      UI.showLoader("Mencari data permohonan...");
+      try {
+        const token = Auth.getToken();
+        const action = token ? "getApplicationDetail" : "checkStatusPublic";
+        const res = await ApiClient.post(action, { nomor_registrasi: regNo }, token);
+
+        const app = res.application;
+        const apl = res.applicant;
+        const q = res.queue || {};
+
+        document.getElementById("resRegNo").textContent = "Nomor Registrasi: " + app.nomor_registrasi;
+        document.getElementById("resService").textContent = app.nama_layanan;
+        document.getElementById("resStatusBadge").innerHTML = UI.statusBadge(app.status_permohonan);
+        document.getElementById("resNama").textContent = apl.nama || "-";
+        document.getElementById("resNik").textContent = "NIK: " + (apl.nik || "-");
+        document.getElementById("resJadwal").textContent = app.tanggal_jadwal || "-";
+        document.getElementById("resSesi").textContent = app.sesi_jadwal || "-";
+        document.getElementById("resAntrean").textContent = q.nomor_antrean || "-";
+        document.getElementById("resAntreanStatus").textContent = q.status_antrean ? ("Antrean: " + q.status_antrean) : "";
+        document.getElementById("resCatatan").textContent = app.catatan_petugas || "Tidak ada catatan.";
+
+        const histBody = document.getElementById("historyTableBody");
+        const hist = res.history || [];
+        histBody.innerHTML = hist.length
+          ? hist.map(h => `
+              <tr>
+                <td>${h.created_at}</td>
+                <td>${h.status_sebelumnya}</td>
+                <td>${UI.statusBadge(h.status_baru)}</td>
+                <td>${h.catatan || "-"}</td>
+              </tr>
+            `).join("")
+          : `<tr><td colspan="4">Belum ada riwayat perubahan status.</td></tr>`;
+
+        document.getElementById("resultCard").classList.remove("hidden");
+      } catch (err) {
+        document.getElementById("resultCard").classList.add("hidden");
+        UI.showAlert("alertBox", err.message, "error");
+      } finally {
+        UI.hideLoader();
+      }
+    }
+
+    document.getElementById("checkStatusForm").addEventListener("submit", (e) => {
+      e.preventDefault();
+      lookupStatus(document.getElementById("nomorRegistrasi").value.trim());
+    });
+
+    document.addEventListener("DOMContentLoaded", () => {
+      const params = new URLSearchParams(window.location.search);
+      const regParam = params.get("reg");
+      if (regParam) {
+        document.getElementById("nomorRegistrasi").value = regParam;
+        lookupStatus(regParam);
+      }
+    });
+  </script>
+</body>
+</html>
