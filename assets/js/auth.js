@@ -32,16 +32,16 @@ const Auth = {
 
   redirectByRole(roleId) {
     switch (roleId) {
-      case "ROLE_ADMIN":
+      case "PERAN_ADMIN":
         window.location.href = "dashboard-admin.html";
         break;
-      case "ROLE_STAFF":
+      case "PERAN_PETUGAS":
         window.location.href = "dashboard-petugas.html";
         break;
-      case "ROLE_KADIS":
+      case "PERAN_KADIS":
         window.location.href = "dashboard-kepala-dinas.html";
         break;
-      case "ROLE_USER":
+      case "PERAN_MASYARAKAT":
       default:
         window.location.href = "dashboard-masyarakat.html";
         break;
