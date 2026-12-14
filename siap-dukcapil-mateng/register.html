@@ -1,1 +1,86 @@
+<!DOCTYPE html>
+<html lang="id">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Registrasi Akun Masyarakat - SIAP DUKCAPIL MATENG</title>
+  <link rel="stylesheet" href="assets/css/style.css" />
+  <link rel="stylesheet" href="assets/css/responsive.css" />
+</head>
+<body>
+  <div id="navbarContainer"></div>
 
+  <main class="container" style="max-width:620px;">
+    <div class="card">
+      <div class="card-title">Registrasi Akun Masyarakat</div>
+      <p class="stat-label">Lengkapi data kependudukan Anda untuk mengajukan layanan online dan memantau antrean.</p>
+      <div id="alertBox" class="alert" style="margin-top:12px;"></div>
+
+      <form id="registerForm" style="margin-top:14px;">
+        <div class="form-group">
+          <label for="nik">NIK (16 Digit Angka) *</label>
+          <input type="text" id="nik" maxlength="16" pattern="\d{16}" required placeholder="Contoh: 7606011234560001" />
+        </div>
+        <div class="form-group">
+          <label for="no_kk">Nomor Kartu Keluarga (16 Digit Angka) *</label>
+          <input type="text" id="no_kk" maxlength="16" pattern="\d{16}" required placeholder="Contoh: 7606011234560002" />
+        </div>
+        <div class="form-group">
+          <label for="nama">Nama Lengkap Sesuai KTP/KK *</label>
+          <input type="text" id="nama" required placeholder="Masukkan nama lengkap" />
+        </div>
+        <div class="form-group">
+          <label for="no_hp">Nomor HP / WhatsApp Aktif *</label>
+          <input type="tel" id="no_hp" required placeholder="Contoh: 081234567890" />
+        </div>
+        <div class="form-group">
+          <label for="email">Email (Opsional)</label>
+          <input type="email" id="email" placeholder="nama@email.com" />
+        </div>
+        <div class="form-group">
+          <label for="password">Password (Minimal 8 Karakter) *</label>
+          <input type="password" id="password" minlength="8" required placeholder="Buat password aman" />
+        </div>
+        <button type="submit" class="btn btn-primary" style="width:100%;">Daftar Akun</button>
+      </form>
+
+      <p class="stat-label" style="margin-top:14px; text-align:center;">
+        Sudah punya akun? <a href="login.html"><strong>Masuk di sini</strong></a>
+      </p>
+    </div>
+  </main>
+
+  <div id="footerContainer"></div>
+
+  <script src="assets/js/config.js"></script>
+  <script src="assets/js/api.js"></script>
+  <script src="assets/js/auth.js"></script>
+  <script src="assets/js/main.js"></script>
+  <script>
+    document.getElementById("registerForm").addEventListener("submit", async (e) => {
+      e.preventDefault();
+      UI.hideAlert("alertBox");
+      UI.showLoader("Mendaftarkan akun...");
+
+      const payload = {
+        nik: document.getElementById("nik").value.trim(),
+        no_kk: document.getElementById("no_kk").value.trim(),
+        nama: document.getElementById("nama").value.trim(),
+        no_hp: document.getElementById("no_hp").value.trim(),
+        email: document.getElementById("email").value.trim(),
+        password: document.getElementById("password").value
+      };
+
+      try {
+        const res = await ApiClient.post("register", payload);
+        UI.showAlert("alertBox", res.message + " Mengarahkan ke halaman login...", "success");
+        setTimeout(() => { window.location.href = "login.html"; }, 1500);
+      } catch (err) {
+        UI.showAlert("alertBox", err.message, "error");
+      } finally {
+        UI.hideLoader();
+      }
+    });
+  </script>
+</body>
+</html>
